@@ -17,34 +17,40 @@ CREATE TABLE IF NOT EXISTS `customer` (
     UNIQUE KEY `uk_id_card` (`id_card`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客户主数据表';
 
--- 3. 保单表（预埋 version 字段支持乐观锁防超赔）
+-- 3. 保单表
 CREATE TABLE IF NOT EXISTS `policy` (
-    `id`                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `policy_no`          VARCHAR(64)    NOT NULL COMMENT '保单号（唯一）',
-    `customer_id`        BIGINT         NOT NULL COMMENT '关联客户ID',
-    `policy_type`        VARCHAR(32)    NOT NULL COMMENT '险种类型：MEDICAL-医疗, ACCIDENT-意外, CRITICAL-重疾',
-    `total_coverage`     DECIMAL(12, 2) NOT NULL COMMENT '总保额（元）',
-    `remaining_coverage` DECIMAL(12, 2) NOT NULL COMMENT '剩余可用保额（元）',
-    `version`            INT            NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+    `id`              BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `policy_no`       VARCHAR(64)    NOT NULL COMMENT '保单号',
+    `customer_id`     BIGINT         NOT NULL COMMENT '客户ID',
+    `insurance_type`  VARCHAR(32)    NOT NULL COMMENT '险种：MEDICAL / ACCIDENT / CRITICAL',
+    `coverage_amount` DECIMAL(12, 2) NOT NULL COMMENT '保额上限',
+    `deductible`      DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '免赔额',
+    `status`          VARCHAR(32)    NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE / EXPIRED / CANCELLED',
+    `create_time`     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time`     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_policy_no` (`policy_no`),
-    KEY `idx_customer_id` (`customer_id`)
+    KEY `idx_customer_id` (`customer_id`),
+    KEY `idx_type_status` (`insurance_type`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='保单表';
 
--- 4. 理赔单表（claim_no 幂等防重 + status 状态机）
+-- 4. 理赔单表（claim_no 幂等防重 + status 状态机 + version 乐观锁）
 CREATE TABLE IF NOT EXISTS `claim_order` (
     `id`              BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `claim_no`        VARCHAR(64)    NOT NULL COMMENT '理赔业务流水号（幂等键）',
+    `claim_no`        VARCHAR(64)    NOT NULL COMMENT '理赔单号',
     `policy_id`       BIGINT         NOT NULL COMMENT '关联保单ID',
-    `apply_amount`    DECIMAL(12, 2) NOT NULL COMMENT '申请理赔金额（元）',
-    `approved_amount` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '核定赔付金额（元）',
-    `status`          VARCHAR(32)    NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING-待审核, APPROVED-已核准, REJECTED-已拒赔, PAID-已打款',
+    `customer_id`     BIGINT         NOT NULL COMMENT '客户ID',
+    `insurance_type`  VARCHAR(32)    NOT NULL COMMENT '险种快照',
+    `claim_amount`    DECIMAL(12, 2) NOT NULL COMMENT '申请理赔金额',
+    `approved_amount` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '策略引擎核定赔付金额',
+    `status`          VARCHAR(32)    NOT NULL COMMENT '状态机：DRAFT / PENDING_AUDIT / APPROVED / PAID / REJECTED',
+    `remark`          VARCHAR(255)   DEFAULT NULL COMMENT '出险说明或审核备注',
+    `version`         INT            NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
     `create_time`     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time`     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_claim_no` (`claim_no`),
-    KEY `idx_policy_id` (`policy_id`),
-    KEY `idx_status_create_time` (`status`, `create_time`)
+    KEY `idx_policy_id` (`policy_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='理赔单表';
 
 -- 5. 打款流水表（用于日终定时任务与 claim_order 对账）

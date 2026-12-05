@@ -13,7 +13,7 @@ import java.util.Map;
 public class HealthController {
 
     @GetMapping("/health")
-    public Result health() {
+    public Result<Map<String, Object>> health() {
         Map<String, Object> info = Map.of(
                 "service", "insurance-claim-engine",
                 "status", "UP",

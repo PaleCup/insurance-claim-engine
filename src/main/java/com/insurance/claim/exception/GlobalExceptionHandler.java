@@ -10,6 +10,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    // 捕获自定义业务异常（状态机非法流转、保单不存在、不支持的险种等）
+    @ExceptionHandler(BusinessException.class)
+    public Result<Void> handleBusinessException(BusinessException e) {
+        log.warn("业务异常 [code={}]: {}", e.getCode(), e.getMessage());
+        return Result.error(e.getCode(), e.getMessage());
+    }
 
     // 捕获参数非法异常（如后续校验保单号、理赔类型不合法时抛出）
     @ExceptionHandler(IllegalArgumentException.class)
